@@ -259,7 +259,8 @@ INF_PREP = r"""// ⚙ 설정 ─ 필요한 것만 바꾸세요 ─────�
 const CONFIG = {
   // 팀이 조사한 인플루언서 DB: 구글 시트 → 파일 → 공유 → 웹에 게시 → CSV 주소
   // (프론트 '설정' 탭에 넣으면 그 주소가 우선 사용됩니다)
-  SHEET_CSV_URL: '',
+  // 기본값: 클로이 저장소의 실제 인스타·틱톡 뷰티 인플루언서 목록 (공개 순위 자료 기반)
+  SHEET_CSV_URL: 'https://seoninna.github.io/chloe/data/influencers_real.csv',
   // 유튜브 실시간 검색용 API 키. 비워두면 Railway 환경변수 YOUTUBE_API_KEY 를 사용합니다.
   // ⚠ 여기에 직접 붙여넣었다면, 제출용으로 워크플로를 내보내기 전에 꼭 지우세요!
   YOUTUBE_API_KEY: '',
@@ -291,6 +292,7 @@ const p = {
 return [{ json: {
   request: p,
   sheet_url: v(b.sheet_csv_url, CONFIG.SHEET_CSV_URL),
+  sheet_is_default: !b.sheet_csv_url,
   use_youtube: platforms.includes('유튜브') && !!ytKey,
   yt_key: ytKey,
   yt_query: v(b.youtube_query, `${(p.keywords.split(/[,\s]+/)[0] || p.category)} 리뷰`),
@@ -309,7 +311,8 @@ try {
   const t = $('인플루언서 시트 불러오기').first().json.data;
   if (typeof t === 'string' && t.includes(',')) sheet = ChloeEngine.parseCsv(t).map(r => ChloeEngine.normalize(r, 'sheet')).filter(Boolean);
 } catch (e) {}
-if (prep.sheet_url) notes.push(sheet.length ? `팀 시트에서 후보 ${sheet.length}명` : '팀 시트를 읽지 못했어요 (웹에 게시한 CSV 주소인지 확인)');
+// 기본 목록 파일이 아직 없으면 조용히 넘어가고, 직접 넣은 시트 주소가 실패했을 때만 알림
+if (prep.sheet_url && (sheet.length || !prep.sheet_is_default)) notes.push(sheet.length ? `실제 인플루언서 목록(CSV)에서 후보 ${sheet.length}명` : '인플루언서 목록(CSV)을 읽지 못했어요 (주소 확인)');
 let yt = [];
 try { yt = ChloeEngine.fromYouTube($('유튜브 채널 통계').first().json.items, [prep.request.category]); } catch (e) {}
 if (prep.use_youtube) notes.push(yt.length ? `YouTube API에서 채널 ${yt.length}개 ('${prep.yt_query}' 검색)` : 'YouTube 검색 결과 없음 (API 키·할당량 확인)');
@@ -317,7 +320,7 @@ let cands = [...sheet, ...yt];
 // 실데이터가 없는 플랫폼만 데모용 가상 후보로 채움 (예: 유튜브는 실제 채널, 인스타·틱톡은 시트 연결 전까지 샘플)
 if (prep.use_sample) {
   const empty = prep.request.platforms.filter(pf => !cands.some(c => c.platform === pf));
-  if (empty.length) { cands = [...cands, ...ChloeEngine.SAMPLE.filter(c => empty.includes(c.platform))]; notes.push(`${empty.join('·')}은 실데이터가 없어 데모용 가상 후보 사용 (팀 시트 연결 시 실제 인물로 대체)`); }
+  if (empty.length) { cands = [...cands, ...ChloeEngine.SAMPLE.filter(c => empty.includes(c.platform))]; notes.push(`${empty.join('·')}은 실데이터가 없어 데모용 가상 후보 사용 (목록에 추가하면 실제 인물로 대체)`); }
 }
 
 const req = prep.request;
@@ -379,7 +382,7 @@ checks.push(eng.portfolio_total <= prep.request.budget
 const est = eng.portfolio.filter(c => c.cost_estimated).length;
 if (est) checks.push({ ok: false, label: `${est}명은 단가 미입력 → 팔로워 기준 추정 단가 (실제 견적 확인 필요)` });
 const s = eng.sources || {};
-checks.push({ ok: !s.sample, label: `데이터 출처: 팀 시트 ${s.sheet || 0} · YouTube API ${s.youtube || 0} · 가상 샘플 ${s.sample || 0}` });
+checks.push({ ok: !s.sample, label: `데이터 출처: 실제 리스트 ${s.sheet || 0} · YouTube API ${s.youtube || 0} · 가상 샘플 ${s.sample || 0}` });
 
 return [{ json: { ok: true, type: 'influencer', generated_at: new Date().toISOString(), elapsed_ms: Date.now() - prep.startedAt, checks, data_notes: src.notes, engine: eng, data } }];
 """

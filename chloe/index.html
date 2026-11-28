@@ -722,7 +722,7 @@ function renderProdHints() {
   $('#perfProd').innerHTML = h; $('#creProd').innerHTML = h;
   $('#infProd').innerHTML = h + `<br><span class="muted">타겟 ${esc(product.gender)} · ${esc(product.ages.join(', ') || '연령 무관')} · 키워드 ${esc(product.keywords)}</span>`;
   if (!$('#ifYtq').value) $('#ifYtq').value = (String(product.keywords).split(',')[0].trim() || product.cat) + ' 리뷰';
-  $('#ifSrc').innerHTML = settings.sheet ? '<svg class="ic"><use href="#i-folder"/></svg> 팀 인플루언서 시트 연결됨 (설정 탭)' : '<svg class="ic"><use href="#i-folder"/></svg> 팀 인플루언서 시트 미연결 → 가상 샘플로 추천 · <a href="#" data-go="settings">시트 연결하기</a>';
+  $('#ifSrc').innerHTML = settings.sheet ? '<svg class="ic"><use href="#i-folder"/></svg> 팀 인플루언서 시트 연결됨 (설정 탭)' : '<svg class="ic"><use href="#i-folder"/></svg> 실제 인스타·틱톡 인플루언서 목록 + YouTube API 실제 채널로 추천 · 팀 시트로 바꾸려면 <a href="#" data-go="settings">연결 설정</a>';
   const assets = collabs.filter(c => c.assetOk);
   $('#pfAssets').innerHTML = assets.length
     ? `<svg class="ic"><use href="#i-link"/></svg> 연결 ② 사용 허가된 협업 콘텐츠 <b>${assets.length}건</b>을 광고 소재 기획에 반영해요: ${assets.map(a => esc(a.handle)).join(', ')}`
@@ -887,7 +887,7 @@ function renderPerf(res) {
 const TIER_COLOR = { mega: '#2a2170', macro: '#5b4fe0', mid: '#ff8a7a', micro: '#14a26a' };
 const TIER_RANGE = Object.fromEntries(ChloeEngine.TIERS.map(t => [t.key, t.range]));
 const PF_ICON = { '인스타그램': '<svg class="ic"><use href="#i-insta"/></svg>', '틱톡': '<svg class="ic"><use href="#i-music"/></svg>', '유튜브': '<svg class="ic"><use href="#i-play"/></svg>' };
-const SRC = { sheet: ['팀 시트', 'good'], youtube: ['YouTube API', 'good'], sample: ['가상 샘플', 'warn'] };
+const SRC = { sheet: ['실제 리스트', 'good'], youtube: ['YouTube API', 'good'], sample: ['가상 샘플', 'warn'] };
 const AV = ['#5b4fe0', '#ff6f61', '#14a26a', '#d98a00', '#3a86ff', '#2a2170', '#e0475a', '#0b8a8a'];
 const BD = [['content', '콘텐츠', 30], ['audience', '오디언스', 25], ['engagement', '참여율', 20], ['cost', '비용효율', 15], ['trust', '신뢰도', 10]];
 
@@ -926,7 +926,8 @@ function renderInf(res) {
     ${d.tier_strategy ? `<div class="hint" style="margin-top:10px">${esc(d.tier_strategy)}</div>` : ''}
     <div class="muted" style="margin-top:6px">구간: ${esc(e.tier_mix.band)}${e.tier_mix.adjustment ? ' · ' + esc(e.tier_mix.adjustment) : ''} · 남는 예산은 아래 티어로 이월돼요.</div></div>`;
   // 추천 조합
-  h += `<div class="block"><h3><svg class="ic"><use href="#i-award"/></svg> 예산 맞춤 추천 조합 <span class="badge">${e.portfolio.length}명 · ${won(e.portfolio_total)}</span></h3>`;
+  h += `<div class="block"><h3><svg class="ic"><use href="#i-award"/></svg> 예산 맞춤 추천 조합 <span class="badge">${e.portfolio.length}명 · ${won(e.portfolio_total)}</span>${e.portfolio_real_only ? '<span class="badge good">실제 인물만</span>' : '<span class="badge warn">가상 샘플</span>'}</h3>`;
+  if (e.portfolio_real_only && (e.sources || {}).sample) h += `<div class="hint" style="margin-bottom:10px">추천 조합은 실제 데이터(YouTube API${(e.sources || {}).sheet ? '·실제 리스트' : ''})로만 구성했어요. 실데이터가 없는 플랫폼의 가상 샘플은 아래 랭킹에 '예시'로만 보여요 — 팀 시트를 연결하면 인스타·틱톡 실제 인물도 조합에 들어가요.</div>`;
   h += e.portfolio.length ? e.portfolio.map((c, i) => `<div class="pf">
       <div class="avatar" style="background:${AV[i % AV.length]}">${esc((c.name || c.handle).slice(0, 1))}</div>
       <div><b>${i + 1}. ${esc(c.name)}</b> <span class="muted">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.handle)}</a>` : esc(c.handle)}</span>
@@ -1411,12 +1412,16 @@ const MOCK = {
   },
   async influencer(b) {
     let cands = ChloeEngine.SAMPLE; const notes = [];
+    // 시트 주소가 없으면 저장소의 실제 인플루언서 목록(data/influencers_real.csv)을 사용
+    const isDefault = !b.sheet_csv_url;
+    if (isDefault) b = { ...b, sheet_csv_url: 'data/influencers_real.csv' };
     if (b.sheet_csv_url) {
       try {
-        const t = await (await fetch(b.sheet_csv_url)).text();
+        const resp = await fetch(b.sheet_csv_url); if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const t = await resp.text();
         const rows = ChloeEngine.parseCsv(t).map(r => ChloeEngine.normalize(r, 'sheet')).filter(Boolean);
-        if (rows.length) { cands = rows; notes.push(`팀 시트에서 후보 ${rows.length}명`); } else notes.push('팀 시트에서 읽을 행이 없어 가상 샘플 사용 (열 이름 확인)');
-      } catch (e) { notes.push('브라우저에서 팀 시트를 못 불러와 가상 샘플 사용 (n8n 연결 시에는 n8n이 불러와요)'); }
+        if (rows.length) { cands = rows; notes.push(`실제 인플루언서 목록에서 후보 ${rows.length}명`); } else notes.push(isDefault ? '데모: 가상 샘플 후보 사용 · 설정에서 팀 시트를 연결하면 실제 데이터로 추천' : '팀 시트에서 읽을 행이 없어 가상 샘플 사용 (열 이름 확인)');
+      } catch (e) { if (!isDefault) notes.push('브라우저에서 팀 시트를 못 불러와 가상 샘플 사용 (n8n 연결 시에는 n8n이 불러와요)'); else notes.push('데모: 가상 샘플 후보 사용 · 설정에서 팀 시트를 연결하면 실제 데이터로 추천'); }
     } else notes.push('데모: 가상 샘플 후보 사용 · 설정에서 팀 시트를 연결하면 실제 데이터로 추천');
     if (b.platforms.includes('유튜브')) notes.push('YouTube 실시간 검색은 n8n 연결 시 동작');
     const eng = ChloeEngine.run(b, cands);
@@ -1431,7 +1436,7 @@ const MOCK = {
       eng.portfolio_total <= b.budget ? { ok: true, label: `추천 조합 ${eng.portfolio.length}명 · 합계 ${eng.portfolio_total.toLocaleString()}원 ≤ 예산 ${b.budget.toLocaleString()}원` } : { ok: false, label: '추천 조합 합계가 예산 초과' }];
     const est = eng.portfolio.filter(c => c.cost_estimated).length;
     if (est) checks.push({ ok: false, label: `${est}명은 단가 미입력 → 팔로워 기준 추정 단가 (실제 견적 확인 필요)` });
-    checks.push({ ok: !s.sample, label: `데이터 출처: 팀 시트 ${s.sheet || 0} · YouTube API ${s.youtube || 0} · 가상 샘플 ${s.sample || 0}` });
+    checks.push({ ok: !s.sample, label: `데이터 출처: 실제 리스트 ${s.sheet || 0} · YouTube API ${s.youtube || 0} · 가상 샘플 ${s.sample || 0}` });
     const offer = f ? won(f.est_cost) : '-';
     return { ok: true, type: 'influencer', checks, data_notes: notes, engine: eng, data: {
       summary: `${eng.tier_mix.band} 예산이라 ${al.map(a => a.tier_label).join('·') || '마이크로'} 중심으로 ${eng.portfolio.length}명을 동시에 진행해, 도달과 진정성 있는 후기를 함께 확보하는 전략이에요.`,
