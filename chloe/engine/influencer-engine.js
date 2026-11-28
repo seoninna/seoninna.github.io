@@ -260,11 +260,14 @@ const ChloeEngine = (() => {
     }
     const scored = pool.map(c => score(c, req, medianCpe)).sort((a, b) => b.fit_score - a.fit_score);
     const mix = tierMix(req.budget, req.goal);
-    const pf = portfolio(scored, mix, 8);
+    // 실제 데이터(유튜브 API·팀 시트)가 하나라도 있으면 추천 조합은 실제 인물로만 구성.
+    // 가상 샘플은 플랫폼별 랭킹에만 '예시'로 남김 (실존 인물처럼 보이지 않도록)
+    const realOnly = scored.some(c => c.source !== 'sample');
+    const pf = portfolio(realOnly ? scored.filter(c => c.source !== 'sample') : scored, mix, 8);
     const by_platform = {};
     for (const p of platforms) by_platform[p] = scored.filter(c => c.platform === p).slice(0, 6);
     const sources = scored.reduce((o, c) => { o[c.source] = (o[c.source] || 0) + 1; return o; }, {});
-    return { tier_mix: mix, portfolio: pf.members, portfolio_total: pf.total, budget_left: pf.left, by_platform, sources, candidate_count: scored.length, excluded_count: excluded.size, tiers: TIERS };
+    return { tier_mix: mix, portfolio: pf.members, portfolio_total: pf.total, budget_left: pf.left, by_platform, sources, candidate_count: scored.length, excluded_count: excluded.size, portfolio_real_only: realOnly, tiers: TIERS };
   }
 
   // ---------------------------------------------------------------- 데모용 가상 후보 (실존 인물 아님)

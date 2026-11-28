@@ -926,7 +926,8 @@ function renderInf(res) {
     ${d.tier_strategy ? `<div class="hint" style="margin-top:10px">${esc(d.tier_strategy)}</div>` : ''}
     <div class="muted" style="margin-top:6px">구간: ${esc(e.tier_mix.band)}${e.tier_mix.adjustment ? ' · ' + esc(e.tier_mix.adjustment) : ''} · 남는 예산은 아래 티어로 이월돼요.</div></div>`;
   // 추천 조합
-  h += `<div class="block"><h3><svg class="ic"><use href="#i-award"/></svg> 예산 맞춤 추천 조합 <span class="badge">${e.portfolio.length}명 · ${won(e.portfolio_total)}</span></h3>`;
+  h += `<div class="block"><h3><svg class="ic"><use href="#i-award"/></svg> 예산 맞춤 추천 조합 <span class="badge">${e.portfolio.length}명 · ${won(e.portfolio_total)}</span>${e.portfolio_real_only ? '<span class="badge good">실제 인물만</span>' : '<span class="badge warn">가상 샘플</span>'}</h3>`;
+  if (e.portfolio_real_only && (e.sources || {}).sample) h += `<div class="hint" style="margin-bottom:10px">추천 조합은 실제 데이터(YouTube API${(e.sources || {}).sheet ? '·팀 시트' : ''})로만 구성했어요. 실데이터가 없는 플랫폼의 가상 샘플은 아래 랭킹에 '예시'로만 보여요 — 팀 시트를 연결하면 인스타·틱톡 실제 인물도 조합에 들어가요.</div>`;
   h += e.portfolio.length ? e.portfolio.map((c, i) => `<div class="pf">
       <div class="avatar" style="background:${AV[i % AV.length]}">${esc((c.name || c.handle).slice(0, 1))}</div>
       <div><b>${i + 1}. ${esc(c.name)}</b> <span class="muted">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.handle)}</a>` : esc(c.handle)}</span>
