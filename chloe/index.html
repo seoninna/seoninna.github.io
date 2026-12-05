@@ -738,7 +738,7 @@ function renderProdHints() {
 /* ============================ n8n 호출 ============================ */
 const NODES = {
   performance: ['Webhook', '요청 정리', 'AI Agent 클로이', '결과 검증', '응답'],
-  influencer: ['Webhook', '요청·설정', '팀 시트', 'YouTube API', '티어·적합도 계산', 'AI Agent 클로이', '결과 검증', '응답'],
+  influencer: ['Webhook', '요청·설정', '팀 시트', '확장 후보(06)', 'YouTube API', '티어·적합도 계산', 'AI Agent 클로이', '결과 검증', '응답'],
   creative: ['Webhook', '요청·설정', 'AI Agent 클로이', '소재 검증', '이미지 생성', '결과 합치기', '응답'],
   cycle: ['Webhook', '판정·저장 (선순환 엔진)', 'AI Agent 클로이', 'AI 해석 붙이기 · 저장', '응답'],
   report: ['Webhook', '지표 계산', 'AI Agent 클로이', '예산 규칙 검사', '응답'],
@@ -1424,6 +1424,7 @@ const MOCK = {
       } catch (e) { if (!isDefault) notes.push('브라우저에서 팀 시트를 못 불러와 가상 샘플 사용 (n8n 연결 시에는 n8n이 불러와요)'); else notes.push('데모: 가상 샘플 후보 사용 · 설정에서 팀 시트를 연결하면 실제 데이터로 추천'); }
     } else notes.push('데모: 가상 샘플 후보 사용 · 설정에서 팀 시트를 연결하면 실제 데이터로 추천');
     if (b.platforms.includes('유튜브')) notes.push('YouTube 실시간 검색은 n8n 연결 시 동작');
+    if (b.platforms.includes('인스타그램')) notes.push('매일 배치로 넓히는 인스타그램 후보(워크플로 06)는 n8n 연결 시 추가');
     const eng = ChloeEngine.run(b, cands);
     const ROLE = { mega: '런칭 화제성 · 대규모 인지도', macro: '타겟 집중 도달 + 신뢰도', mid: '인지도와 신뢰의 균형, 사용 후기형 콘텐츠', micro: '높은 반응과 진정성 있는 후기, 광고 소재 확보' };
     const IDEA = { '인스타그램': '아침 루틴 릴스 1건 + 사용 전후 피드 1건', '틱톡': '15초 "바르자마자" 사용감 숏폼', '유튜브': '성분·사용감 비교 리뷰 (브랜디드 콘텐츠)' };

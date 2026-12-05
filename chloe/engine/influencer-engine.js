@@ -191,6 +191,8 @@ const ChloeEngine = (() => {
     if (er !== null && er !== undefined && er / bench < 0.3) tr -= 6;
     if (c.source === 'youtube') risks.push('공개 API 기반 추정치 (시청자 성별·연령은 채널에 직접 확인)');
     if (c.source === 'sample') risks.push('데모용 가상 인물');
+    // 매일 배치(워크플로 06)로 새로 찾은 계정: 팔로워는 유튜브 구독자 기준 추정이라 신뢰도를 조금 낮춤
+    if (c.source === 'discovered') { tr -= 3; risks.push('매일 배치로 새로 찾은 계정 (팔로워는 유튜브 구독자 기준 추정, 인스타에서 확인 필요)'); }
     bd.trust = Math.max(0, tr);
     // 6) 지난 협업 이력
     const past = (req.past_collabs || []).find(p => lower(p.handle) === lower(c.handle));

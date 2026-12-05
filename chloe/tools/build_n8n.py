@@ -264,6 +264,8 @@ const CONFIG = {
   // 유튜브 실시간 검색용 API 키. 비워두면 Railway 환경변수 YOUTUBE_API_KEY 를 사용합니다.
   // ⚠ 여기에 직접 붙여넣었다면, 제출용으로 워크플로를 내보내기 전에 꼭 지우세요!
   YOUTUBE_API_KEY: '',
+  // 매일 배치(워크플로 06)가 넓혀 가는 인스타그램 후보 목록. 비우면 사용하지 않습니다.
+  POOL_URL: 'https://n8n-production-945b.up.railway.app/webhook/chloe-influencer-pool',
   // 시트·유튜브 결과가 하나도 없을 때 데모용 가상 후보를 쓸지
   USE_SAMPLE_WHEN_EMPTY: true,
 };
@@ -293,6 +295,7 @@ return [{ json: {
   request: p,
   sheet_url: v(b.sheet_csv_url, CONFIG.SHEET_CSV_URL),
   sheet_is_default: !b.sheet_csv_url,
+  pool_url: CONFIG.POOL_URL,
   use_youtube: platforms.includes('유튜브') && !!ytKey,
   yt_key: ytKey,
   yt_query: v(b.youtube_query, `${(p.keywords.split(/[,\s]+/)[0] || p.category)} 리뷰`),
@@ -313,6 +316,14 @@ try {
 } catch (e) {}
 // 기본 목록 파일이 아직 없으면 조용히 넘어가고, 직접 넣은 시트 주소가 실패했을 때만 알림
 if (prep.sheet_url && (sheet.length || !prep.sheet_is_default)) notes.push(sheet.length ? `실제 인플루언서 목록(CSV)에서 후보 ${sheet.length}명` : '인플루언서 목록(CSV)을 읽지 못했어요 (주소 확인)');
+// 매일 배치(워크플로 06)로 넓혀 가는 인스타그램 후보 — 이미 있는 계정은 건너뜀
+let pool = [];
+try {
+  const t = $('확장 후보 불러오기 (06)').first().json.csv;
+  const have = new Set(sheet.map(c => c.platform + '|' + c.handle.toLowerCase()));
+  if (typeof t === 'string' && t.includes(',')) pool = ChloeEngine.parseCsv(t).map(r => ChloeEngine.normalize(r, 'discovered')).filter(c => c && !have.has(c.platform + '|' + c.handle.toLowerCase()));
+} catch (e) {}
+if (pool.length) { notes.push(`매일 배치로 넓힌 인스타그램 후보 ${pool.length}명 추가`); sheet = [...sheet, ...pool]; }
 let yt = [];
 try { yt = ChloeEngine.fromYouTube($('유튜브 채널 통계').first().json.items, [prep.request.category]); } catch (e) {}
 if (prep.use_youtube) notes.push(yt.length ? `YouTube API에서 채널 ${yt.length}개 ('${prep.yt_query}' 검색)` : 'YouTube 검색 결과 없음 (API 키·할당량 확인)');
@@ -639,6 +650,9 @@ FLOWS = [
              ("요청 정리 · 설정", code(INF_PREP)),
              (PREP_SHEET, http({"url": "={{ $json.sheet_url || 'https://example.invalid/no-sheet' }}",
                                 "options": {"timeout": 20000, "response": {"response": {"responseFormat": "text", "outputPropertyName": "data"}}}}, CONT)),
+             ("확장 후보 불러오기 (06)", http({"method": "POST", "url": "={{ " + P2 + ".pool_url || 'https://example.invalid/no-pool' }}",
+                                            "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ action: 'get' }) }}",
+                                            "options": {"timeout": 15000}}, CONT)),
              (YT_SEARCH, http({"url": "https://www.googleapis.com/youtube/v3/search", "sendQuery": True,
                                "queryParameters": {"parameters": [
                                    {"name": "part", "value": "snippet"}, {"name": "type", "value": "video"},
@@ -656,7 +670,7 @@ FLOWS = [
              ("후보 통합 · 티어 · 적합도 계산", code(INF_ENGINE)),
              (AG, agent(INF_SYSTEM)),
              ("결과 검증", code(INF_VERIFY))],
-         note="## Chloe 02 · 인플루언서 마케팅 (플랫폼별·티어별)\n프론트 → **Webhook** → 요청 정리·설정 → 팀 인플루언서 시트(CSV) 불러오기 → 유튜브 채널 검색·통계(YouTube API) → **후보 통합·티어·적합도 계산**(메가/매크로/미들/마이크로, 100점 점수, 예산 맞춤 조합) → **AI Agent 클로이**(역할·이유·DM·계약서) → 결과 검증 → 응답\n\n시트·유튜브는 설정이 없으면 자동으로 건너뜁니다(주황색 경고는 정상). 둘 다 없으면 데모용 가상 후보를 씁니다.\n설정: `요청 정리 · 설정` 노드 맨 위 CONFIG"),
+         note="## Chloe 02 · 인플루언서 마케팅 (플랫폼별·티어별)\n프론트 → **Webhook** → 요청 정리·설정 → 팀 인플루언서 시트(CSV) 불러오기 → 확장 후보 불러오기(06, 매일 배치) → 유튜브 채널 검색·통계(YouTube API) → **후보 통합·티어·적합도 계산**(메가/매크로/미들/마이크로, 100점 점수, 예산 맞춤 조합) → **AI Agent 클로이**(역할·이유·DM·계약서) → 결과 검증 → 응답\n\n시트·유튜브는 설정이 없으면 자동으로 건너뜁니다(주황색 경고는 정상). 둘 다 없으면 데모용 가상 후보를 씁니다.\n설정: `요청 정리 · 설정` 노드 맨 위 CONFIG"),
     dict(fname="03_chloe_report", name="Chloe 03 - 성과 분석·예산 조정", path="chloe-report", temp=0.4,
          system=REP_SYSTEM, prompt_code=REP_PREP, prompt_node="지표 계산",
          steps=[("지표 계산", code(REP_PREP)), (AG, agent(REP_SYSTEM)), ("결과 검증", code(REP_VERIFY))],
@@ -856,5 +870,170 @@ def build_cycle():
         fp.write(md)
 
 build_cycle()
+
+# ======================================================== 06 INFLUENCER POOL (매일 배치로 인스타그램 후보 넓히기)
+POOL_PREP = r"""// ⚙ 설정 ─ 필요한 것만 바꾸세요 ─────────────────────────────
+const CONFIG = {
+  // 매일 하나씩 돌아가며 쓰는 유튜브 검색어 (뷰티 크리에이터 → 채널 소개란의 인스타그램 계정을 찾음)
+  QUERIES: ['뷰티 유튜버', '스킨케어 루틴', '메이크업 튜토리얼', '화장품 추천', '올리브영 추천템', '겟레디윗미',
+            '피부관리 꿀팁', '데일리 메이크업', '수분크림 추천', '선크림 추천', '기초화장품 리뷰', '뷰티 브이로그'],
+  DAILY_MAX: 10,          // 하루에 새로 넣는 최대 인원
+  MIN_SUBS: 1000,         // 너무 작은 채널 제외
+  MAX_SUBS: 3000000,      // 연예인·공식 채널급 제외
+  BASE_CSV: 'https://seoninna.github.io/chloe/data/influencers_real.csv',          // 팀이 만든 기존 목록 (중복 확인용)
+  EXCLUDED_CSV: 'https://seoninna.github.io/chloe/data/influencers_real_excluded.csv', // 팀이 일부러 뺀 계정 (다시 넣지 않음)
+};
+// ─────────────────────────────────────────────────────────────
+// 실행 경로: ① 매일 스케줄 → 검색·추가  ② 웹훅 → action 'get' 목록 조회 / 'run' 지금 실행 / 'remove' 계정 빼기
+const raw = $input.first().json;
+const fromWebhook = raw.headers !== undefined || raw.body !== undefined;
+let b = raw.body ?? {};
+if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = {}; } }
+const action = fromWebhook ? String(b.action || 'get') : 'run';
+let ytKey = '';
+try { ytKey = $env.YOUTUBE_API_KEY || ''; } catch (e) { /* n8n이 환경변수 접근을 막은 경우 */ }
+const store = $getWorkflowStaticData('global');
+store.qi = store.qi || 0;
+return [{ json: {
+  action, from_webhook: fromWebhook, run: action === 'run' && !!ytKey, no_key: action === 'run' && !ytKey,
+  handle: String(b.handle || ''), query: CONFIG.QUERIES[store.qi % CONFIG.QUERIES.length],
+  yt_key: ytKey, config: CONFIG, startedAt: Date.now(),
+} }];
+"""
+
+POOL_COMMON = r"""
+// 확장 목록 → CSV (워크플로 02가 기존 목록과 같은 방식으로 읽음)
+const COLS = ['플랫폼', '계정', '이름', '팔로워', '참여율', '단가', '태그', '여성비율', '주연령', '광고비율', '메모', '링크', '출처', '기준일'];
+const esc = x => { const s = String(x ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const toCsv = rows => [COLS.join(','), ...rows.map(r => COLS.map(c => esc(r[c])).join(','))].join('\n');
+const store = $getWorkflowStaticData('global');
+store.rows = store.rows || []; store.runs = store.runs || []; store.removed = store.removed || [];
+const view = extra => ({ ok: true, type: 'influencer_pool', total: store.rows.length, rows: store.rows.slice(-50).reverse(),
+  runs: store.runs.slice(0, 7), csv: toCsv(store.rows), ...extra });
+"""
+
+POOL_GET = POOL_COMMON + r"""
+const prep = $input.first().json;
+let out;
+if (prep.action === 'remove' && prep.handle) {
+  // 대표가 '이 계정은 빼기'를 누른 경우: 목록에서 지우고 다시 추가되지 않게 기록
+  const h = prep.handle.replace(/^@/, '').toLowerCase();
+  const before = store.rows.length;
+  store.rows = store.rows.filter(r => String(r['계정']).replace(/^@/, '').toLowerCase() !== h);
+  if (!store.removed.includes(h)) store.removed.push(h);
+  out = view({ action: 'remove', removed: before - store.rows.length });
+} else if (prep.no_key) {
+  out = view({ action: 'run', ok: false, error: 'YouTube API 키가 없어요 (Railway 변수 YOUTUBE_API_KEY 확인)' });
+} else out = view({ action: 'get' });
+return [{ json: { ...out, from_webhook: prep.from_webhook } }];
+"""
+
+POOL_ADD = "// ▼ 추천 엔진 (chloe/engine/influencer-engine.js 와 동일한 코드: CSV 읽기·태그 분류에 사용)\n" + open(os.path.join(OUT, "engine", "influencer-engine.js"), encoding="utf-8").read() + POOL_COMMON + r"""
+const prep = $('배치 준비').first().json;
+const C = prep.config;
+const lower = s => String(s || '').toLowerCase();
+const strip = h => lower(h).replace(/^@+/, '').trim();
+// 이미 아는 계정: 기존 목록 + 제외 목록 + 지금까지 추가한 계정 + 대표가 뺀 계정
+const csvOf = n => { try { return ChloeEngine.parseCsv($(n).first().json.data || ''); } catch (e) { return []; } };
+const known = new Set([...csvOf('기존 목록 불러오기'), ...csvOf('제외 목록 불러오기')].map(r => strip(r.handle)));
+store.rows.forEach(r => known.add(strip(r['계정'])));
+store.removed.forEach(h => known.add(h));
+
+// 채널 소개란에서 인스타그램 계정 찾기 (instagram.com/계정 링크, 또는 '인스타 @계정' 표기)
+const BAD = new Set(['p', 'reel', 'reels', 'explore', 'accounts', 'stories', 'tv', 'direct', 'instagram', 'about', 'web']);
+function findIg(text) {
+  const t = String(text || '');
+  const pats = [/instagram\.com\/([A-Za-z0-9._]{2,30})/gi, /(?:instagram|insta|인스타그램|인스타|\bIG\b)\s*[:：\-|·]?\s*@([A-Za-z0-9._]{2,30})/gi];
+  for (const re of pats) {
+    let m;
+    while ((m = re.exec(t))) { const h = m[1].replace(/\.+$/, '').toLowerCase(); if (h.length >= 2 && !BAD.has(h)) return h; }
+  }
+  return null;
+}
+
+const res = $('유튜브 채널 정보').first().json;
+const items = res.items || [];
+const today = new Date().toISOString().slice(0, 10);
+const added = [];
+const skipped = { no_instagram: 0, duplicate: 0, size: 0, brand: 0 };
+for (const ch of items) {
+  if (added.length >= C.DAILY_MAX) break;
+  const sn = ch.snippet || {}, st = ch.statistics || {};
+  const ig = findIg(sn.description);
+  if (!ig) { skipped.no_instagram++; continue; }
+  if (known.has(ig)) { skipped.duplicate++; continue; }
+  const subs = Number(st.subscriberCount || 0);
+  if (st.hiddenSubscriberCount || subs < C.MIN_SUBS || subs > C.MAX_SUBS) { skipped.size++; continue; }
+  if (/official|공식|뉴스|news/i.test(sn.title || '')) { skipped.brand++; continue; }
+  const yt = ChloeEngine.fromYouTube([ch], ['뷰티'])[0];
+  known.add(ig);
+  added.push({
+    '플랫폼': '인스타그램', '계정': '@' + ig, '이름': sn.title || ig, '팔로워': subs, '참여율': '', '단가': '',
+    '태그': (yt ? yt.tags : ['뷰티']).join('|'), '여성비율': '', '주연령': '', '광고비율': '',
+    '메모': `매일 배치 추가 · 유튜브 '${sn.title}' 소개란에서 발견 · 팔로워는 유튜브 구독자 기준 추정(인스타에서 확인 필요)`,
+    '링크': `https://www.instagram.com/${ig}/`, '출처': 'https://www.youtube.com/' + (sn.customUrl || 'channel/' + ch.id), '기준일': today,
+  });
+}
+store.rows.push(...added);
+store.qi = (store.qi || 0) + 1;   // 내일은 다음 검색어
+const err = res.error ? (res.error.message || JSON.stringify(res.error)).slice(0, 200) : (items.length ? '' : '유튜브 검색 결과 없음');
+store.runs.unshift({ at: new Date().toISOString(), query: prep.query, channels: items.length, added: added.length, skipped, error: err || undefined });
+store.runs = store.runs.slice(0, 30);
+return [{ json: { ...view({ action: 'run', query: prep.query, added, skipped, error: err || undefined }), from_webhook: prep.from_webhook, elapsed_ms: Date.now() - prep.startedAt } }];
+"""
+
+def build_pool():
+    fname = "06_chloe_influencer_pool"
+    seed = lambda x: str(uuid.uuid5(uuid.NAMESPACE_URL, f"chloe/{fname}/{x}"))
+    SC, PR, IFR, BASE, EXC, YS, YC, ADD, GET, IFW = ("매일 1회 실행 (새벽 4시)", "배치 준비", "검색 실행?", "기존 목록 불러오기", "제외 목록 불러오기",
+                                                 "유튜브 채널 검색", "유튜브 채널 정보", "새 인스타 계정 추가 · 저장", "목록 조회 · 빼기", "웹훅 요청?")
+    PJ = "$('배치 준비').first().json"
+    def node(nm, t, ver, pos, params, **extra):
+        n = {"id": seed(nm), "name": nm, "type": t, "typeVersion": ver, "position": pos, "parameters": params}
+        n.update(extra); return n
+    def iff(nm, pos, expr):
+        return node(nm, "n8n-nodes-base.if", 2.2, pos, {"conditions": {"options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose"},
+            "conditions": [{"id": seed(nm + "c"), "leftValue": expr, "rightValue": True, "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
+            "combinator": "and"}, "options": {}})
+    text_get = lambda url: {"url": url, "options": {"timeout": 20000, "response": {"response": {"responseFormat": "text", "outputPropertyName": "data"}}}}
+    nodes = [
+        node("설명", "n8n-nodes-base.stickyNote", 1, [-300, -360], {"width": 2200, "height": 280, "content":
+             "## Chloe 06 · 인플루언서 풀 확장 (매일 배치)\n**매일 새벽 4시** → 배치 준비(오늘의 검색어) → 기존·제외 목록 불러오기 → **유튜브 채널 검색**(뷰티 크리에이터) → 채널 정보 → **새 인스타 계정 추가·저장**(채널 소개란의 인스타그램 계정 중 기존 목록과 겹치지 않는 계정만, 하루 최대 10명)\n\n"
+             "인스타그램은 계정 검색 공식 API가 없어서, 유튜브 채널 소개란에 적힌 인스타그램 계정으로 찾습니다. 팔로워는 유튜브 구독자 기준 추정치입니다.\n"
+             "저장: 이 워크플로의 static data. 워크플로 02가 웹훅(`action: get`)으로 목록을 받아 추천 후보에 더합니다. `run` 지금 실행 · `remove` 계정 빼기(다시 추가되지 않음)."}),
+        node(SC, "n8n-nodes-base.scheduleTrigger", 1.2, [0, -120], {"rule": {"interval": [{"field": "days", "daysInterval": 1, "triggerAtHour": 4, "triggerAtMinute": 17}]}}),
+        node(WH, "n8n-nodes-base.webhook", 2, [0, 120], {"httpMethod": "POST", "path": "chloe-influencer-pool", "responseMode": "responseNode", "options": {"allowedOrigins": "*"}},
+             webhookId=seed("webhook-id")),
+        node(PR, "n8n-nodes-base.code", 2, [240, 0], {"jsCode": POOL_PREP}),
+        iff(IFR, [480, 0], "={{ $json.run }}"),
+        node(BASE, "n8n-nodes-base.httpRequest", 4.2, [720, -120], text_get("={{ " + PJ + ".config.BASE_CSV }}"), **CONT),
+        node(EXC, "n8n-nodes-base.httpRequest", 4.2, [960, -120], text_get("={{ " + PJ + ".config.EXCLUDED_CSV }}"), **CONT),
+        node(YS, "n8n-nodes-base.httpRequest", 4.2, [1200, -120], {"url": "https://www.googleapis.com/youtube/v3/search", "sendQuery": True,
+             "queryParameters": {"parameters": [
+                 {"name": "part", "value": "snippet"}, {"name": "type", "value": "channel"}, {"name": "maxResults", "value": "50"},
+                 {"name": "regionCode", "value": "KR"}, {"name": "relevanceLanguage", "value": "ko"},
+                 {"name": "q", "value": "={{ " + PJ + ".query }}"}, {"name": "key", "value": "={{ " + PJ + ".yt_key }}"}]},
+             "options": {"timeout": 20000}}, **CONT),
+        node(YC, "n8n-nodes-base.httpRequest", 4.2, [1440, -120], {"url": "https://www.googleapis.com/youtube/v3/channels", "sendQuery": True,
+             "queryParameters": {"parameters": [
+                 {"name": "part", "value": "snippet,statistics"},
+                 {"name": "id", "value": "={{ [...new Set(($json.items || []).map(i => (i.id && i.id.channelId) || (i.snippet && i.snippet.channelId)).filter(Boolean))].slice(0, 50).join(',') || 'none' }}"},
+                 {"name": "key", "value": "={{ " + PJ + ".yt_key }}"}]},
+             "options": {"timeout": 20000}}, **CONT),
+        node(ADD, "n8n-nodes-base.code", 2, [1680, -120], {"jsCode": POOL_ADD}),
+        node(GET, "n8n-nodes-base.code", 2, [720, 160], {"jsCode": POOL_GET}),
+        iff(IFW, [1920, 0], "={{ $json.from_webhook }}"),
+        node(RS, "n8n-nodes-base.respondToWebhook", 1.1, [2160, 0], {"respondWith": "json", "responseBody": "={{ JSON.stringify((({ from_webhook, ...r }) => r)($json)) }}", "options": {}}),
+    ]
+    m = lambda n: {"node": n, "type": "main", "index": 0}
+    conn = {SC: {"main": [[m(PR)]]}, WH: {"main": [[m(PR)]]}, PR: {"main": [[m(IFR)]]}, IFR: {"main": [[m(BASE)], [m(GET)]]},
+            BASE: {"main": [[m(EXC)]]}, EXC: {"main": [[m(YS)]]}, YS: {"main": [[m(YC)]]}, YC: {"main": [[m(ADD)]]},
+            ADD: {"main": [[m(IFW)]]}, GET: {"main": [[m(IFW)]]}, IFW: {"main": [[m(RS)], []]}}
+    wf = {"name": "Chloe 06 - 인플루언서 풀 확장 (매일 배치)", "nodes": nodes, "connections": conn, "pinData": {},
+          "settings": {"executionOrder": "v1", "timezone": "Asia/Seoul"}, "active": False, "meta": {"templateCredsSetupCompleted": False}, "tags": []}
+    with open(f"{OUT}/n8n/{fname}.json", "w", encoding="utf-8") as fp:
+        json.dump(wf, fp, ensure_ascii=False, indent=2)
+
+build_pool()
 
 print("ok")
