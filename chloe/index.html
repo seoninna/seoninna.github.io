@@ -696,6 +696,10 @@ const DEFAULT_PRODUCT = {
 };
 let product = { ...DEFAULT_PRODUCT, ...store.get('product', {}) };
 let settings = { url: '', mode: 'demo', sheet: '', ...store.get('settings', {}) };
+// 발표용 전용 주소: 주소 끝에 ?live 를 붙여 열면 이 창에서만 n8n 운영 URL로 바로 연결 (브라우저에 저장하지 않음 → 기본 주소는 계속 데모 모드)
+const LIVE_N8N = 'https://n8n-production-945b.up.railway.app';
+const LIVE_LINK = (() => { try { return new URLSearchParams(location.search).has('live'); } catch (e) { return false; } })();
+if (LIVE_LINK) settings = { ...settings, url: LIVE_N8N, mode: 'webhook' };
 let records = store.get('history', []);
 let collabs = store.get('collabs', []);
 const MANUAL = { performance: 180, influencer: 240, report: 90, creative: 150 };
