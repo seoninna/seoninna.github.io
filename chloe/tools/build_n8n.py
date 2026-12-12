@@ -799,7 +799,7 @@ def build_cycle():
     seed = lambda x: str(uuid.uuid5(uuid.NAMESPACE_URL, f"chloe/{fname}/{x}"))
     P, IF_, A, ATT = "판정·저장 (선순환 엔진)", "AI 해석 필요?", AG, "AI 해석 붙이기 · 저장"
     nodes = [
-        {"id": seed("note"), "name": "설명", "type": "n8n-nodes-base.stickyNote", "typeVersion": 1, "position": [-60, -320],
+        {"id": seed("note"), "name": "설명", "type": "n8n-nodes-base.stickyNote", "typeVersion": 1, "position": [-60, -440],
          "parameters": {"width": 1500, "height": 260, "content": "## Chloe 05 · 캠페인 사이클 (선순환)\n① 인플루언서 선정(`start`) → ② 협업 콘텐츠로 광고 → ③ 성과 입력 → ④ **판정·저장**(`evaluate`: 인플루언서별 유지/관찰/제외, 다음 회차 광고 예산 재배분) → 유지 인플루언서는 다음 추천에서 가산점, 제외는 추천에서 빠짐\n\n기록은 이 워크플로의 static data(n8n DB)에 저장됩니다. **운영 URL(Publish)로 호출할 때만 저장**돼요.\n판정할 때만 AI Agent가 해석을 붙이고, 조회(`get`)·시작(`start`)은 AI 없이 바로 응답합니다."}},
         {"id": seed(WH), "name": WH, "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0], "webhookId": seed("webhook-id"),
          "parameters": {"httpMethod": "POST", "path": "chloe-cycle", "responseMode": "responseNode", "options": {"allowedOrigins": "*"}}},
@@ -997,7 +997,7 @@ def build_pool():
             "combinator": "and"}, "options": {}})
     text_get = lambda url: {"url": url, "options": {"timeout": 20000, "response": {"response": {"responseFormat": "text", "outputPropertyName": "data"}}}}
     nodes = [
-        node("설명", "n8n-nodes-base.stickyNote", 1, [-300, -360], {"width": 2200, "height": 280, "content":
+        node("설명", "n8n-nodes-base.stickyNote", 1, [-300, -460], {"width": 2200, "height": 280, "content":
              "## Chloe 06 · 인플루언서 풀 확장 (매일 배치)\n**매일 새벽 4시** → 배치 준비(오늘의 검색어) → 기존·제외 목록 불러오기 → **유튜브 채널 검색**(뷰티 크리에이터) → 채널 정보 → **새 인스타 계정 추가·저장**(채널 소개란의 인스타그램 계정 중 기존 목록과 겹치지 않는 계정만, 하루 최대 10명)\n\n"
              "인스타그램은 계정 검색 공식 API가 없어서, 유튜브 채널 소개란에 적힌 인스타그램 계정으로 찾습니다. 팔로워는 유튜브 구독자 기준 추정치입니다.\n"
              "저장: 이 워크플로의 static data. 워크플로 02가 웹훅(`action: get`)으로 목록을 받아 추천 후보에 더합니다. `run` 지금 실행 · `remove` 계정 빼기(다시 추가되지 않음)."}),
